@@ -1,8 +1,12 @@
 package org.example.userauthserviceoct2026evening.services;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.MacAlgorithm;
 import org.antlr.v4.runtime.misc.Pair;
+import org.example.userauthserviceoct2026evening.clients.KafkaProducerClient;
+import org.example.userauthserviceoct2026evening.dtos.EmailDto;
 import org.example.userauthserviceoct2026evening.exceptions.IncorrectPasswordException;
 import org.example.userauthserviceoct2026evening.exceptions.UserAlreadyExistsException;
 import org.example.userauthserviceoct2026evening.exceptions.UserNotRegisteredException;
@@ -37,6 +41,12 @@ public class AuthService implements IAuthService {
     @Autowired
     private UserSessionRepo userSessionRepo;
 
+    @Autowired
+    private KafkaProducerClient kafkaProducerClient;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @Override
     public User signup(String name, String email, String password, String phoneNumber) {
         Optional<User> userOptional = userRepo.findByEmail(email);
@@ -69,6 +79,19 @@ public class AuthService implements IAuthService {
         roles.add(role);
         user.setRoles(roles);
 
+        //Add message into kafka
+        EmailDto emailDto = new EmailDto();
+        emailDto.setTo(email);
+        emailDto.setFrom("anuragonhiring@gmail.com");
+        emailDto.setSubject("Welcome to Scaler Academy");
+        emailDto.setBody("Have a good learning experience");
+
+        try {
+            kafkaProducerClient.addMessageToKafka("signup",
+                    objectMapper.writeValueAsString(emailDto));
+        }catch (JsonProcessingException exception) {
+            throw new RuntimeException(exception.getMessage());
+        }
 
         return userRepo.save(user);
      }
